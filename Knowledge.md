@@ -4,8 +4,6 @@
 
 **Author:** Emil Alvaro Serrano Danguilan  
 
-The deployment URLs identify the intended production submission. Candidate promotion and paid end-to-end inference have not yet been independently verified.
-
 ## 1. Executive summary
 
 I implemented an AI creative operator that transforms an editable marketing brief into audience intelligence, creative strategy, a selected concept, a cinematic storyboard, provider-specific image and video prompts, generated media, an assembled MP4 and independent QA. I separated the creative decision-making from media execution to allow provider replacement without redesigning the entire workflow.
