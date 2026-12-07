@@ -3,10 +3,6 @@
 ## NomadGen Studio | Technical Implementation Report
 
 **Author:** Emil Alvaro Serrano Danguilan  
-**Version:** 4.1.0  
-**Submission repository:** [nomad](https://github.com/emilalvaroserrano-collab/nomad) (intended main branch)  
-**Reviewed candidate:** [nomad-static, f8629c7](https://github.com/emilalvaroserrano-collab/nomad-static/tree/f8629c74d35dd389bcdcea1fa95fc4dc46903904)  
-**Deployment target:** [NomadGen Studio](https://nomad-iota-one.vercel.app/) · [Gallery](https://nomad-iota-one.vercel.app/gallery) · [Settings](https://nomad-iota-one.vercel.app/settings)
 
 The deployment URLs identify the intended production submission. Candidate promotion and paid end-to-end inference have not yet been independently verified.
 
