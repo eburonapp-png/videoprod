@@ -1,4 +1,4 @@
-# NomadGen Studio V4 — Completed Projects + Live Providers
+# NomadGen Studio — Completed Projects + Live Providers
 
 ## Launch
 Python 3.10+ is required. FFmpeg/FFprobe are needed only for live post-production. The archive inspection works without external keys. Extract the entire folder, then:
