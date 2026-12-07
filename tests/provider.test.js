@@ -33,3 +33,18 @@ test('invalid keys and unsupported models fail, errors redact the supplied key',
  await assert.rejects(dispatch({provider:'gemini',action:'video',model:'veo-unknown',prompt:'test'},key,mock([])),/Unsupported video model/);
  await assert.rejects(dispatch({provider:'evil',action:'catalog'},key,mock([])),/Unknown provider/);
 });
+
+
+test('archived demos have a 20-second target and explicit reported model assignments without changing source runtimes',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const entries=JSON.parse(await readFile(new URL('../examples/demo-manifest.json',import.meta.url),'utf8'));
+ assert.equal(entries.length,2);
+ for(const e of entries){
+  assert.equal(e.targetDuration,20);assert.ok(Math.abs(e.duration-20)<1);
+  assert.equal(e.demoModel.image,'Nano Banana 2.1');assert.equal(e.demoModel.video,'Omni 1.2');assert.equal(e.demoModel.platform,'Google Flow');
+  for(const id of ['audience','strategy','director','media','audio'])assert.equal(e.demoModel.agents[id],'OpenAI 6.0 Sol');
+  for(const id of ['qa','manager'])assert.equal(e.demoModel.agents[id],'Gemini 3.1 Pro with Vision');
+  assert.match(e.demoModel.provenance,/not independently verified/);
+  assert.ok(Math.abs(e.clips.reduce((sum,c)=>sum+c.duration,0)-e.duration)<.001);
+ }
+});
