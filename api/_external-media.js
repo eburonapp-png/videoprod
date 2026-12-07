@@ -5,7 +5,7 @@ export function externalModels(p){return [{providerID:p,id:modelIds[p],name:{hig
 export async function externalCatalog(p,call){
  if(p==='heygen')await call('/v3/users/me');
  if(p==='higgsfield')await call('/files/generate-upload-url',{content_type:'image/png'});
- if(p==='kling'){const r=await call('/tasks?task_ids=000000000000000000');if(r.code!==undefined&&r.code!==0){const e=new Error('Kling account validation failed');throw e}}
+ if(p==='kling'){const r=await call('/tasks?task_ids=000000000000000000');if(r.code!==undefined&&r.code!==0)throw new Error('Kling account validation failed: '+String(r.message||r.code).slice(0,150))}
 }
 function assetURL(raw,need){
  let u;try{u=new URL(raw)}catch{need(false,'Invalid provider asset URL',502)}

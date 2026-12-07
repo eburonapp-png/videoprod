@@ -57,14 +57,14 @@ renderAgentModels=function(){
  baseCloudRender();
  const pool=S.models.filter(m=>isCloudText(m)&&m.adapter&&usable(m));
  for(const a of ROLES){
-  if(agentModel(a.id)||prefs.agents[a.id]||!pool.length)continue;
-  const m=a.id==='qa'?pool.find(vision)||pool[0]:pool[0];agentChoices[a.id]={key:modelKey(m),effort:''};textOptions($('model-'+a.id),modelKey(m));renderAgentEffort(a);
+  if(prefs.agents[a.id]||!pool.length)continue;if(agentModel(a.id)&&(!['qa','manager'].includes(a.id)||vision(agentModel(a.id))))continue;
+  const m=['qa','manager'].includes(a.id)?pool.find(vision)||pool[0]:pool[0];agentChoices[a.id]={key:modelKey(m),effort:''};textOptions($('model-'+a.id),modelKey(m));renderAgentEffort(a);
  }
  $('agentAvailability').textContent='Choose any connected cloud text model for each agent. The same cloud model may be reused for multiple agents.';
 };
 distinctOriginal=function(){const ms=originalRoles.map(a=>agentModel(a.id));if(ms.some(m=>!m))return false;const hosted=ms.filter(m=>!isCloudText(m));return new Set(hosted.map(modelKey)).size===hosted.length};
 const cloudSync=syncModelButtons;
-syncModelButtons=function(){cloudSync();if(studio.example||S.controller)return;const ready=ROLES.every(a=>{const m=agentModel(a.id);return m&&isCloudText(m)&&!!cloudKey(m.providerID)})&&['im','vm'].every(id=>S.local.some(m=>m.id===$(id).value&&isCloudMedia(m.id)&&m.available!==false&&m.adapter))&&['im','vm'].every(id=>!!cloudKey($(id).value.split('/')[0]));$('go').disabled=!ready;$('resume').disabled=!ready||!S.run||!!S.run.done;};
+syncModelButtons=function(){cloudSync();if(studio.example||S.controller)return;const ready=ROLES.every(a=>{const m=agentModel(a.id);return m&&isCloudText(m)&&!!cloudKey(m.providerID)})&&['im','vm'].every(id=>S.local.some(m=>m.id===$(id).value&&isCloudMedia(m.id)&&m.available!==false&&m.adapter))&&['im','vm'].every(id=>!!cloudKey($(id).value.split('/')[0]))&&vision(agentModel('qa'))&&vision(agentModel('manager'));$('go').disabled=!ready;$('resume').disabled=!ready||!S.run||!!S.run.done;};
 const baseCloudRefresh=refreshSettings;
 refreshSettings=function(){baseCloudRefresh();$('hostedStatus').textContent='Hosted defaults are retained for the private local bridge. On this public deployment use validated personal API keys.';$('videoCatalogHint').textContent='Select an installed native-audio video adapter. Model access, credits, reference formats and live generation depend on the connected account.'};
 const baseCloudInit=studioInit;
@@ -72,7 +72,7 @@ studioInit=function(){
  baseCloudInit();$('hostedSave').closest('details').hidden=true;
  const note=el('p','Keys remain in this tab only and are sent over HTTPS to the selected provider gateway. Reloading the page requires reconnecting them. Generation uses your own provider quota and billing.','example-banner');
  $('keyPanels').before(note);
- const btn=el('button','Use first connected text model for all agents','secondary');btn.type='button';btn.onclick=()=>{const m=S.models.find(x=>isCloudText(x)&&x.adapter&&usable(x));if(!m){$('settingsStatus').textContent='Connect a text provider first.';return}for(const a of ROLES)$('settingsModel-'+a.id).value=modelKey(m);$('settingsStatus').textContent='Review image/video choices, then save assignments.'};$('settingsAgents').before(btn);
+ const btn=el('button','Use first connected text model for all agents','secondary');btn.type='button';btn.onclick=()=>{const m=S.models.find(x=>isCloudText(x)&&x.adapter&&usable(x));if(!m){$('settingsStatus').textContent='Connect a text provider first.';return}for(const a of ROLES){const selected=['qa','manager'].includes(a.id)?S.models.find(x=>isCloudText(x)&&x.adapter&&usable(x)&&vision(x)):m;if(selected)$('settingsModel-'+a.id).value=modelKey(selected);}$('settingsStatus').textContent='Review image/video choices, then save assignments.'};$('settingsAgents').before(btn);
  if(location.pathname==='/settings')openSettings();
 };
 const baseCloudNew=newRun;
