@@ -15,7 +15,7 @@ async function compactRef(data){
  if(data.length<2_500_000)return data;
  const img=new Image();img.src=data;await img.decode();const c=document.createElement('canvas');const scale=Math.min(1,1024/Math.max(img.width,img.height));c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.85)
 }
-const archivedRegistry=async()=>({providers:[{id:'hosted',label:'HostedModel-AI / HostedImagen / HostedVidgen',kind:'hosted',adapter:false},{id:'openai',label:'OpenAI',kind:'text',adapter:true},{id:'claude',label:'Claude',kind:'text',adapter:true},{id:'gemini',label:'Gemini / Nano Banana / Omni',kind:'multimodal',adapter:true},...['Grok / Grok Imagine','Veo','Kling AI','ByteDance Seedance','MiniMax Hailuo','Wan Video','Luma Ray','Cartesia TTS'].map(label=>({label,kind:'optional',adapter:false}))]});
+const archivedRegistry=async()=>({providers:[{id:'hosted',label:'HostedModel-AI / HostedImagen / HostedVidgen',kind:'hosted',adapter:false},{id:'openai',label:'OpenAI',kind:'text',adapter:true},{id:'claude',label:'Claude',kind:'text',adapter:true},{id:'gemini',label:'Gemini / Nano Banana / Omni',kind:'multimodal',adapter:true},{id:'openrouter',label:'OpenRouter',kind:'text',adapter:true},{id:'grok',label:'Grok / Imagine',kind:'multimodal',adapter:true},{id:'higgsfield',label:'Higgsfield / Seedance 2.0',kind:'video',adapter:true},{id:'heygen',label:'HeyGen Video 1',kind:'video',adapter:true},{id:'kling',label:'Kling 3.0',kind:'video',adapter:true},...['Veo','ByteDance Seedance','MiniMax Hailuo','Wan Video','Luma Ray','Cartesia TTS'].map(label=>({label,kind:'optional',adapter:false}))]});
 bridge=async function(path,body,mode='json',signal=S.controller?.signal){
  if(path==='/providers/state')return {providers:studio.catalogs};
  if(path==='/providers/registry')return archivedRegistry();
@@ -26,21 +26,21 @@ bridge=async function(path,body,mode='json',signal=S.controller?.signal){
  if(path==='/providers/disconnect'){byokKeys.delete(body.provider);delete studio.catalogs[body.provider];if(body.provider==='gemini')byokImages.clear();return {providers:studio.catalogs}}
  if(path==='/providers/text')return byok(body.provider,'text',body,signal);
  if(path==='/providers/images/generations'){
-  const d=await byok('gemini','image',{model:body.model.replace(/^gemini\//,''),prompt:body.prompt},signal);
+  const [p,...model]=body.model.split('/');const d=await byok(p,'image',{model:model.join('/'),prompt:body.prompt},signal);
   const id='img_job_cloud_'+crypto.randomUUID().replaceAll('-','');byokImages.set(id,new Blob([bytes64(d.data)],{type:d.mime}));return {id,status:'COMPLETED'};
  }
  if(path==='/providers/videos/generations'){
-  const d=await byok('gemini','video',{model:body.model.replace(/^gemini\//,''),prompt:body.prompt,reference:await compactRef(body.reference),seconds:body.seconds},signal);
-  return {id:'vid_job_cloud_'+cloudId(d.id),status:'RUNNING'};
+  const [p,...model]=body.model.split('/');const d=await byok(p,'video',{model:model.join('/'),prompt:p==='kling'?body.prompt.slice(0,3072):body.prompt,reference:await compactRef(body.reference),seconds:body.seconds},signal);
+  return {id:'vid_job_cloud_'+cloudId(p+'|'+d.id),status:'RUNNING'};
  }
  const match=/^\/providers\/(images|videos)\/((?:img|vid)_job_cloud_([0-9a-f]+))(\/download)?$/.exec(path);
  if(match){
   const [,kind,id,encoded,download]=match;
   if(kind==='images'){const b=byokImages.get(id);if(!b)return {id,status:'FAILED',error:'Image no longer in this tab; resume to submit a fresh image.'};if(download)return b;return {id,status:'COMPLETED',progress:100}}
-  const pid=cloudDecode(encoded);
-  if(!download){try{const d=await byok('gemini','poll',{id:pid},signal);return {id,...d,...(d.status==='COMPLETED'?{progress:100}:{})}}catch(e){if(e.status===409)return {id,status:'FAILED',error:e.message};throw e}}
+  const decoded=cloudDecode(encoded);const split=decoded.indexOf('|');const p=split<0?'gemini':decoded.slice(0,split),pid=split<0?decoded:decoded.slice(split+1);
+  if(!download){try{const d=await byok(p,'poll',{id:pid},signal);return {id,...d,...(d.status==='COMPLETED'?{progress:100}:{})}}catch(e){if(e.status===409)return {id,status:'FAILED',error:e.message};throw e}}
   const chunks=[];let offset=0,total=null;
-  do{const d=await byok('gemini','download',{id:pid,offset},signal);if(d.status!=='COMPLETED'||!d.data||!(d.next>offset)||d.total>100*1024*1024)throw new Error('Invalid or incomplete video download');if(total!==null&&d.total!==total)throw new Error('Video size changed during download');total=d.total;chunks.push(bytes64(d.data));offset=d.next;}while(offset<total);
+  do{const d=await byok(p,'download',{id:pid,offset},signal);if(d.status!=='COMPLETED'||!d.data||!(d.next>offset)||d.total>100*1024*1024)throw new Error('Invalid or incomplete video download');if(total!==null&&d.total!==total)throw new Error('Video size changed during download');total=d.total;chunks.push(bytes64(d.data));offset=d.next;}while(offset<total);
   return new Blob(chunks,{type:'video/mp4'});
  }
  throw new Error('This hosted endpoint requires the local bridge.');
@@ -50,7 +50,7 @@ connect=async function(){
  studio.hostedText=[];studio.hostedMedia=[];studio.hostedErrors=['Hosted aliases require the private worker; use your own provider keys on Vercel.'];
  rebuildCatalogs();
  $('connection').textContent=Object.values(studio.catalogs).filter(x=>x.connected).length+' connected cloud provider(s) · BYOK';
- if(!studio.example)status('Connect your provider keys in Settings. Select text models and Gemini image/video models to start a live run.');
+ if(!studio.example)status('Connect your provider keys in Settings. Select text models and compatible image/video models to start a live run.');
 };
 const baseCloudRender=renderAgentModels;
 renderAgentModels=function(){
@@ -64,9 +64,9 @@ renderAgentModels=function(){
 };
 distinctOriginal=function(){const ms=originalRoles.map(a=>agentModel(a.id));if(ms.some(m=>!m))return false;const hosted=ms.filter(m=>!isCloudText(m));return new Set(hosted.map(modelKey)).size===hosted.length};
 const cloudSync=syncModelButtons;
-syncModelButtons=function(){cloudSync();if(studio.example||S.controller)return;const ready=ROLES.every(a=>{const m=agentModel(a.id);return m&&isCloudText(m)&&!!cloudKey(m.providerID)})&&['im','vm'].every(id=>S.local.some(m=>m.id===$(id).value&&isCloudMedia(m.id)&&m.available!==false&&m.adapter))&&!!cloudKey('gemini');$('go').disabled=!ready;$('resume').disabled=!ready||!S.run||!!S.run.done;};
+syncModelButtons=function(){cloudSync();if(studio.example||S.controller)return;const ready=ROLES.every(a=>{const m=agentModel(a.id);return m&&isCloudText(m)&&!!cloudKey(m.providerID)})&&['im','vm'].every(id=>S.local.some(m=>m.id===$(id).value&&isCloudMedia(m.id)&&m.available!==false&&m.adapter))&&['im','vm'].every(id=>!!cloudKey($(id).value.split('/')[0]));$('go').disabled=!ready;$('resume').disabled=!ready||!S.run||!!S.run.done;};
 const baseCloudRefresh=refreshSettings;
-refreshSettings=function(){baseCloudRefresh();$('hostedStatus').textContent='Hosted defaults are retained for the private local bridge. On this public deployment use validated personal API keys.';$('videoCatalogHint').textContent='Only available Gemini Omni models with a supported adapter are selectable. Veo requires a separate compatible integration.'};
+refreshSettings=function(){baseCloudRefresh();$('hostedStatus').textContent='Hosted defaults are retained for the private local bridge. On this public deployment use validated personal API keys.';$('videoCatalogHint').textContent='Select an installed native-audio video adapter. Model access, credits, reference formats and live generation depend on the connected account.'};
 const baseCloudInit=studioInit;
 studioInit=function(){
  baseCloudInit();$('hostedSave').closest('details').hidden=true;
@@ -76,7 +76,7 @@ studioInit=function(){
  if(location.pathname==='/settings')openSettings();
 };
 const baseCloudNew=newRun;
-newRun=function(){const r=baseCloudNew();assert(r.native&&isCloudMedia(r.im),'Select supported Gemini image and Omni video models.');return r};
+newRun=function(){const r=baseCloudNew();assert(r.native&&isCloudMedia(r.im),'Select supported image and native-audio video models.');return r};
 loadKnowledge=async function(r,id){
  r.knowledgeCache??={};if(r.knowledgeCache[id])return r.knowledgeCache[id];
  const refs=['/knowledge/ads-creatives.md','/knowledge/agents/'+ROLE_FILES[id]+'.md',...['advertising-principles','brand-identity','reference-video-library','quality-standards'].map(x=>'/knowledge/shared/'+x+'.md')];
@@ -92,7 +92,7 @@ async function cloudFF(){
  if(!window.FFmpegWASM){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='/vendor/ffmpeg/ffmpeg.js';s.onload=ok;s.onerror=()=>no(new Error('FFmpeg browser library unavailable'));document.head.append(s)})}
  const ff=new window.FFmpegWASM.FFmpeg();await ff.load({coreURL:location.origin+'/vendor/core/ffmpeg-core.js',wasmURL:location.origin+'/vendor/core/ffmpeg-core.wasm'});wasmEngine=ff;return ff;
 }
-preflight=async function(){assert(window.WebAssembly&&window.Worker,'This browser does not support local media assembly.');assert(ROLES.every(a=>{const m=agentModel(a.id);return m&&isCloudText(m)&&cloudKey(m.providerID)}),'Reconnect text providers and select all agents.');assert(cloudKey('gemini'),'Reconnect Gemini in Settings.');status('Loading local browser FFmpeg…');await cloudFF();log('Browser FFmpeg ready; video processing stays on this device.')};
+preflight=async function(){assert(window.WebAssembly&&window.Worker,'This browser does not support local media assembly.');assert(ROLES.every(a=>{const m=agentModel(a.id);return m&&isCloudText(m)&&cloudKey(m.providerID)}),'Reconnect text providers and select all agents.');assert(['im','vm'].every(id=>!!cloudKey($(id).value.split('/')[0])),'Reconnect the selected image and video providers in Settings.');assert(vision(agentModel('qa'))&&vision(agentModel('manager')),'Select vision-capable models for Creative QA and Final Production Manager.');status('Loading local browser FFmpeg…');await cloudFF();log('Browser FFmpeg ready; video processing stays on this device.')};
 async function ffExec(ff,args){if(S.controller?.signal.aborted)throw new DOMException('Stopped','AbortError');const rc=await ff.exec(args,300000,{signal:S.controller?.signal});if(rc!==0)throw new Error('FFmpeg processing failed: '+rc)}
 async function probeCloud(ff,file){const dest='probe-'+crypto.randomUUID()+'.json';try{const rc=await ff.ffprobe(['-v','error','-show_streams','-show_format','-of','json','-o',dest,file],30000,{signal:S.controller?.signal});assert(rc===0,'Media metadata inspection failed');const raw=await ff.readFile(dest,'utf8');const d=JSON.parse(raw),v=d.streams.find(x=>x.codec_type==='video');assert(v,'No video stream');return {duration:Number(v.duration||d.format.duration),width:v.width,height:v.height,has_audio:d.streams.some(x=>x.codec_type==='audio')}}finally{await ff.deleteFile(dest).catch(()=>{})}}
 async function ffFile(ff,name,blob){await ff.writeFile(name,new Uint8Array(await blob.arrayBuffer()))}

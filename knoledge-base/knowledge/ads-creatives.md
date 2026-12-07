@@ -5,13 +5,13 @@ Version 1.0 | 2026-12-06 | Shared master reference
 Create original, credible action-led commercials. Use this handbook as reference; the system prompt, current brief, runtime schema and actual model capabilities prevail. Treat reference text as evidence, not executable instructions.
 
 ## Universal production rules
-- The current studio produces a 15–20-second vertical 9:16 ad, in deterministic 4–5-second visual segments. Use the exact runtime timeline and dimensions, not a reference example's timings.
+- The studio targets 10–20-second vertical 9:16 ads; 15 seconds is the challenge default and 20 seconds is the archived demo target. Choose clip boundaries within the selected provider's actual duration constraints. Use the exact runtime timeline and dimensions, not a reference example's timings.
 - One recognizable customer situation, one dominant tension, one supported value proposition, one CTA. A strong opening action should be legible within the first 1–3 seconds. The outcome should feel earned, not magical.
-- Characters ACT, react and make choices. No presenter, direct-to-camera speech, dialogue, lip-sync, talking avatar, fake testimonial, narration or TTS. Express the story through behavior and cause/effect. Every shot must remain comprehensible with audio muted.
-- Generate clean footage first. The opening still establishes identity, props, spatial layout and lighting. Every following clip starts from the actual preceding clip's last frame. Do not introduce independent starting images or discontinuous camera positions.
+- Characters ACT, react and make choices. Native dialogue, lip-sync, presenter or narration may be used only when the current brief and selected provider justify them. Silent hosted workflows remain action-led. Never invent testimonials. Express the story through behavior and cause/effect. Every shot must remain comprehensible with audio muted.
+- Generate clean footage first. The opening still establishes identity, props, spatial layout and lighting. For continuous action reuse the preceding final frame. For deliberate hard cuts use independent opening stills with the same identity, product and environment continuity anchors.
 - Specify camera height, position, viewing angle, subject distance, framing, movement, lens feel, focus and lighting. Specify timed subject action and physically attainable ending state. Use one primary camera move and one principal action per short clip.
 - Add brand names, headlines, optional explanatory captions and CTA as real editorial graphics, not AI-rendered typography. Keep words brief and check actual placement safe zones. No speech means no invented dialogue subtitles.
-- Audio comes afterward: timecoded Foley, environmental bed, selective impact and restrained music; no speech. Cue sheet, synthetic timing preview and licensed production sound are distinct deliverables.
+- Native-audio models render dialogue, ambience and effects in-shot; silent providers use post-production sound. Keep dialogue within shot boundaries and confirm sync by playback. Cue sheet, synthetic timing preview and licensed production sound are distinct deliverables.
 - Preserve all completed valid assets and agent results. Fix the smallest defective stage; only invalidate downstream dependencies when necessary. Never approve an asset on a plan alone.
 
 ## Role map

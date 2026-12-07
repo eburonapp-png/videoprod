@@ -1,16 +1,27 @@
+import {externalMedia, externalCatalog, externalModels, externalBases} from './_external-media.js';
 // BYOK gateway. No module-level credentials, jobs or cross-user model state.
-const bases={openai:'https://api.openai.com/v1',claude:'https://api.anthropic.com/v1',gemini:'https://generativelanguage.googleapis.com/v1beta'};
+const bases={...externalBases,openrouter:'https://openrouter.ai/api/v1',grok:'https://api.x.ai/v1',openai:'https://api.openai.com/v1',claude:'https://api.anthropic.com/v1',gemini:'https://generativelanguage.googleapis.com/v1beta'};
 const nano={'gemini-nano-banana-2.1':'Nano Banana 2.1','gemini-3.1-flash-image':'Nano Banana 2.0','gemini-3.1-flash-lite-image':'Nano Banana 2 Lite','gemini-3-pro-image':'Nano Banana Pro','gemini-2.5-flash-image':'Nano Banana'};
 const omni={'gemini-omni-1.2-flash':'Gemini Omni 1.2 Flash','gemini-omni-1.1-flash':'Gemini Omni 1.1 Flash','gemini-omni-flash-preview':'Gemini Omni Flash Preview'};
 class Fault extends Error{constructor(status,message){super(message);this.status=status}}
 const need=(ok,msg,status=400)=>{if(!ok)throw new Fault(status,msg)};
 const safeId=id=>typeof id==='string'&&/^[A-Za-z0-9_.:-]{1,200}$/.test(id);
+const routedId=id=>typeof id==='string'&&/^[A-Za-z0-9_.:-]+(?:\/[A-Za-z0-9_.:-]+){0,4}$/.test(id)&&id.length<=200;
 const jobId=id=>typeof id==='string'&&/^[A-Za-z0-9_-]{1,300}$/.test(id);
 export function classify(provider,raw){
- const id=raw.id||String(raw.name||'').replace(/^models\//,'');if(!safeId(id))return null;
+ const id=raw.id||String(raw.name||'').replace(/^models\//,'');if(!(provider==='openrouter'?routedId(id):safeId(id)))return null;
  let name=raw.display_name||raw.displayName||id,type='other',adapter=false,vision=false;
  if(provider==='openai'&&/^(gpt-|o[1-9]|chatgpt-)/i.test(id)&&!/(image|audio|realtime|transcrib|tts|embedding|moderation|instruct|search|codex)/i.test(id)){type='text';adapter=true;vision=!/gpt-3|o1-mini/i.test(id)}
  if(provider==='claude'&&id.startsWith('claude-')){type='text';adapter=true;vision=true}
+ if(provider==='openrouter'){
+  const arch=raw.architecture||{},inputs=arch.input_modalities||[],outputs=arch.output_modalities||[];
+  if((outputs.includes('text')||!outputs.length)&&!/(embedding|moderation|image-generation)/i.test(id)){type='text';adapter=true;vision=inputs.includes('image')}
+ }
+ if(provider==='grok'){
+  if(/^grok-imagine-image(?:-2\.0|-pro)?$/.test(id)){type='image';adapter=true}
+  else if(/^grok-imagine-video(?:-1\.5(?:-lite)?)?$/.test(id)){type='video';adapter=true}
+  else if(/^grok-/.test(id)&&!/(imagine|audio|voice|embed|image|video)/i.test(id)){type='text';adapter=true;vision=Array.isArray(raw.input_modalities)?raw.input_modalities.includes('image'):/vision|grok-4/i.test(id)}
+ }
  if(provider==='gemini'){
   if(Object.hasOwn(nano,id)||/nano-banana|image/i.test(id)){type='image';name=nano[id]||name;adapter=Object.hasOwn(nano,id)}
   else if(Object.hasOwn(omni,id)||/omni|^veo/i.test(id)){type='video';name=omni[id]||name;adapter=Object.hasOwn(omni,id)}
@@ -27,14 +38,18 @@ function safeFile(uri){
 export async function dispatch(d,key,fetcher=fetch){
  const p=d.provider;need(Object.hasOwn(bases,p),'Unknown provider');need(typeof key==='string'&&key.length>5&&key.length<=4096&&!/[\r\n]/.test(key),'Enter a valid API key',401);
  const headers={'Content-Type':'application/json','Accept':'application/json'};
- if(p==='openai')headers.Authorization='Bearer '+key;
+ if(['openai','openrouter','grok','kling'].includes(p))headers.Authorization='Bearer '+key;
+ if(p==='higgsfield')headers.Authorization='Key '+key;
+ if(p==='heygen')headers['x-api-key']=key;
  if(p==='claude'){headers['x-api-key']=key;headers['anthropic-version']='2023-06-01'}
  if(p==='gemini')headers['x-goog-api-key']=key;
  const call=async(path,body)=>{const response=await fetcher(bases[p]+path,{method:body===undefined?'GET':'POST',headers,body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(240000)});if(!response.ok){let message='Provider request failed';try{const x=await response.json();message=x.error?.message||message}catch{}throw new Fault(response.status,String(message).split(key).join('[redacted]').slice(0,500))}return response.json()};
+ if(d.action==='catalog'&&Object.hasOwn(externalBases,p)){await externalCatalog(p,call);return {provider:p,connected:true,models:externalModels(p),catalogSource:'documented adapter list; account inference entitlement not verified'};}
  if(d.action==='catalog'){
+  if(p==='openrouter')await call('/key');
   let models=[],cursor='';
   for(let i=0;i<30;i++){
-   const path=p==='openai'?'/models':p==='claude'?'/models?limit=100'+(cursor?'&after_id='+encodeURIComponent(cursor):''):'/models?pageSize=1000'+(cursor?'&pageToken='+encodeURIComponent(cursor):'');
+   const path=['openai','openrouter','grok'].includes(p)?'/models':p==='claude'?'/models?limit=100'+(cursor?'&after_id='+encodeURIComponent(cursor):''):'/models?pageSize=1000'+(cursor?'&pageToken='+encodeURIComponent(cursor):'');
    const r=await call(path);models.push(...(p==='gemini'?r.models||[]:r.data||[]));cursor=p==='gemini'?r.nextPageToken:p==='claude'&&r.has_more?r.last_id:'';if(!cursor)break;
   }
   return {provider:p,connected:true,models:[...new Map(models.map(m=>classify(p,m)).filter(Boolean).map(m=>[m.id,m])).values()]};
@@ -45,11 +60,13 @@ export async function dispatch(d,key,fetcher=fetch){
   const imgs=(d.files||[]);need(Array.isArray(imgs)&&imgs.length<=12,'Too many reference images');const refs=imgs.map(f=>inlineImage(f.uri));
   let r,text;
   if(p==='openai'){r=await call('/responses',{model:d.model,instructions:d.system||'Respond to the user.',input:[{role:'user',content:[{type:'input_text',text:d.prompt},...imgs.map(f=>({type:'input_image',image_url:f.uri}))]}],store:false,max_output_tokens:12000});text=(r.output||[]).filter(x=>x.type==='message').flatMap(x=>x.content||[]).filter(x=>x.type==='output_text').map(x=>x.text).join('\n')}
+  else if(p==='openrouter'||p==='grok'){r=await call('/chat/completions',{model:d.model,messages:[{role:'system',content:d.system||'Respond to the user.'},{role:'user',content:[{type:'text',text:d.prompt},...imgs.map(f=>({type:'image_url',image_url:{url:f.uri}}))]}],max_tokens:12000,stream:false});const content=r.choices?.[0]?.message?.content;text=typeof content==='string'?content:(content||[]).map(x=>x.text||'').join('\n')}
   else if(p==='claude'){r=await call('/messages',{model:d.model,system:d.system,max_tokens:12000,messages:[{role:'user',content:[{type:'text',text:d.prompt},...refs.map(f=>({type:'image',source:{type:'base64',media_type:f.mime,data:f.data}}))]}]});text=(r.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n')}
   else{r=await call('/models/'+encodeURIComponent(d.model)+':generateContent',{contents:[{role:'user',parts:[{text:d.prompt},...refs.map(f=>({inlineData:{mimeType:f.mime,data:f.data}}))]}],...(d.system?{systemInstruction:{parts:[{text:d.system}]}}:{}),generationConfig:{maxOutputTokens:12000}});text=(r.candidates||[]).flatMap(x=>x.content?.parts||[]).filter(x=>!x.thought).map(x=>x.text||'').join('\n')}
   need(text?.trim(),'Provider returned no assistant text',502);return {text,model:d.model};
  }
- need(p==='gemini','Media generation requires Gemini');
+ if(p==='grok'||Object.hasOwn(externalBases,p))return externalMedia({p,d,call,fetcher,need,inlineImage,jobId,classify});
+ need(p==='gemini','Unsupported media provider');
  if(d.action==='image'){
   need(Object.hasOwn(nano,d.model),'Unsupported image model');need(typeof d.prompt==='string'&&d.prompt.length>0&&d.prompt.length<=100000,'Invalid image prompt');
   const r=await call('/models/'+encodeURIComponent(d.model)+':generateContent',{contents:[{parts:[{text:d.prompt}]}],generationConfig:{responseModalities:['IMAGE'],imageConfig:{aspectRatio:'9:16'}}});
